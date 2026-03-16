@@ -267,7 +267,6 @@
             playersData: {}, config: {}, gs: null, unsub: null, chatUnsub: null, timerInterval: null
         };
 
-        // USER PROVIDED CONFIGURATION
         const firebaseConfig = {
             apiKey: "AIzaSyDVzf9I6cZHYTIOuf8PoBvzbAkItM3GIwI",
             authDomain: "games-d8e31.firebaseapp.com",
@@ -280,7 +279,7 @@
         };
         
         const app = initializeApp(firebaseConfig);
-        const analytics = getAnalytics(app); // Analytics initialized
+        const analytics = getAnalytics(app); 
         const db = getDatabase(app);
 
         // AUDIO
@@ -385,7 +384,7 @@
                 const roomRef = ref(db, 'rooms/' + code); const snap = await get(roomRef);
                 
                 if(!snap.exists()) return document.getElementById('join-error').innerText = "Invalid Room Code";
-                const data = snap.val(); State.roomId = code; State.game = data.gameType; State.config = data.config;
+                const data = snap.val(); State.roomId = code; State.game = data.gameType; State.config = data.config || {};
                 let pList = data.players || {};
                 
                 if(!isReconnect) {
@@ -458,7 +457,7 @@
                 if(State.game === 'ttt') return { board: Array(State.config.size * State.config.size).fill(0), winner: null };
                 
                 if(State.game === 'bingo') {
-                    const size = State.config.size; const total = size * size;
+                    const size = State.config.size || 5; const total = size * size;
                     let boards = {};
                     for(let r=1; r<=5; r++) {
                         let nums = Array.from({length: total}, (_, i) => i + 1).sort(() => Math.random() - 0.5);
@@ -469,13 +468,13 @@
                 }
 
                 if(State.game === 'dots') {
-                    const c = State.config.c, r = State.config.r;
+                    const c = State.config.c || 4, r = State.config.r || 4;
                     return { hLines: Array((r+1)*c).fill(0), vLines: Array(r*(c+1)).fill(0), boxes: Array(r*c).fill(0), scores: {}, winner: null };
                 }
             },
             
             render() {
-                const s = State.gs; const b = s.boardState;
+                const s = State.gs; const b = s.boardState || {};
                 let statTxt = '';
                 if(s.status === 'finished') {
                     statTxt = b.winner === 'draw' ? "IT'S A DRAW!" : `<span class="color-${b.winner}">PLAYER ${b.winner} WINS!</span>`;
@@ -492,39 +491,46 @@
                 const pKeys = Object.values(State.playersData).filter(p=>p.role>0);
                 
                 if(State.game === 'ttt') {
-                    const size = State.config.size;
+                    const size = State.config.size || 3;
                     html += `<div style="display:grid; grid-template-columns:repeat(${size}, 60px); gap:5px;">`;
-                    for(let i=0; i<b.board.length; i++) {
-                        const val = b.board[i]; const cls = val ? `color-${val}` : '';
+                    const boardData = b.board || [];
+                    for(let i=0; i<size*size; i++) {
+                        const val = boardData[i]; const cls = val ? `color-${val}` : '';
                         html += `<div class="ttt-cell ${cls}" onclick="Engine.attemptMove({i:${i}})">${val ? '✕' : ''}</div>`;
                     }
                     html += `</div>`;
                 }
                 
                 if(State.game === 'bingo') {
-                    const size = State.config.size; const wordStr = State.config.word;
+                    const size = State.config.size || 5; 
+                    const wordStr = State.config.word || "BINGO";
                     html += `<div style="display:grid; grid-template-columns:repeat(${size}, minmax(15px, 1fr)); gap:2px; width:100%; max-width:500px; margin:auto;">`;
                     
-                    for(let i=0; i<size; i++) html += `<div style="font-weight:bold; color:var(--text-muted); font-size:1rem;">${wordStr[i]}</div>`;
+                    for(let i=0; i<size; i++) {
+                        const letter = wordStr[i] || "?";
+                        html += `<div style="font-weight:bold; color:var(--text-muted); font-size:1rem;">${letter}</div>`;
+                    }
                     
-                    const myBoard = (b.boards && b.boards[State.role]) ? b.boards[State.role] : b.boards[1];
+                    const myBoard = (b.boards && b.boards[State.role]) ? b.boards[State.role] : (b.boards && b.boards[1] ? b.boards[1] : Array.from({length: size*size}, (_, i) => i + 1));
+                    const calledList = b.called || [];
+
                     for(let i=0; i<size*size; i++) {
                         const num = myBoard[i]; 
-                        const isMarked = b.called && b.called.includes(num); 
+                        const isMarked = calledList.includes(num); 
                         const cls = isMarked ? `color-${State.role}` : '';
                         const text = isMarked ? (num === 'FREE' ? '★' : '✕') : num;
                         html += `<div class="bingo-cell ${cls}" onclick="Engine.attemptMove({num:'${num}'})">${text}</div>`;
                     }
                     html += `</div>`;
-                    pKeys.forEach(p => sb += `<div class="player-badge color-${p.role}">${p.name} Lines: ${b.lines[p.role] || 0}</div>`);
+                    pKeys.forEach(p => sb += `<div class="player-badge color-${p.role}">${p.name} Lines: ${b.lines && b.lines[p.role] ? b.lines[p.role] : 0}</div>`);
                 }
 
                 if(State.game === 'dots') {
-                    const c = State.config.c, r = State.config.r, gap = 60;
+                    const c = State.config.c || 4, r = State.config.r || 4, gap = 60;
                     html += `<div id="dots-board" style="width:${c*gap}px; height:${r*gap}px;">`;
                     for(let y=0; y<r; y++) {
                         for(let x=0; x<c; x++) {
-                            const owner = b.boxes[y*c + x];
+                            const owner = b.boxes ? b.boxes[y*c + x] : 0;
                             if(owner) html += `<div class="box color-${owner}" style="left:${x*gap}px; top:${y*gap}px; width:${gap}px; height:${gap}px;">P${owner}</div>`;
                         }
                     }
@@ -532,32 +538,32 @@
                         for(let x=0; x<=c; x++) {
                             html += `<div class="dot" style="left:${x*gap}px; top:${y*gap}px;"></div>`;
                             if(x<c && y<r+1) {
-                                const i = y*c+x; const cls = b.hLines[i] ? `color-${b.hLines[i]}` : '';
+                                const i = y*c+x; const cls = b.hLines && b.hLines[i] ? `color-${b.hLines[i]}` : '';
                                 html += `<div class="line-h ${cls}" style="left:${x*gap+gap/2}px; top:${y*gap}px; width:${gap-10}px;" onclick="Engine.attemptMove({t:'h', i:${i}})"></div>`;
                             }
                             if(y<r && x<c+1) {
-                                const i = y*(c+1)+x; const cls = b.vLines[i] ? `color-${b.vLines[i]}` : '';
+                                const i = y*(c+1)+x; const cls = b.vLines && b.vLines[i] ? `color-${b.vLines[i]}` : '';
                                 html += `<div class="line-v ${cls}" style="left:${x*gap}px; top:${y*gap+gap/2}px; height:${gap-10}px;" onclick="Engine.attemptMove({t:'v', i:${i}})"></div>`;
                             }
                         }
                     }
                     html += `</div>`;
-                    pKeys.forEach(p => sb += `<div class="player-badge color-${p.role}">${p.name}: ${b.scores[p.role] || 0}</div>`);
+                    pKeys.forEach(p => sb += `<div class="player-badge color-${p.role}">${p.name}: ${b.scores && b.scores[p.role] ? b.scores[p.role] : 0}</div>`);
                 }
 
                 document.getElementById('board-container').innerHTML = html; document.getElementById('score-board').innerHTML = sb;
             },
 
             async attemptMove(m) {
-                const s = State.gs; const b = s.boardState;
+                const s = State.gs; const b = s.boardState || {};
                 if(s.status !== 'playing' || s.currentTurn !== State.role) return;
                 
                 let next = s.currentTurn; let maxRole = Object.values(State.playersData).filter(p=>p.role>0).length;
                 let won = null; let valid = false;
 
-                if(State.game === 'ttt' && b.board[m.i] === 0) {
+                if(State.game === 'ttt' && b.board && b.board[m.i] === 0) {
                     valid = true; b.board[m.i] = State.role; next = (s.currentTurn % maxRole) + 1;
-                    const size = State.config.size; const req = size > 3 ? 4 : 3;
+                    const size = State.config.size || 3; const req = size > 3 ? 4 : 3;
                     const getA = (x,y) => (x>=0 && x<size && y>=0 && y<size) ? b.board[y*size+x] : 0;
                     for(let y=0; y<size; y++){
                         for(let x=0; x<size; x++){
@@ -571,34 +577,40 @@
                     if(!won && !b.board.includes(0)) won = 'draw';
                 }
 
-                if(State.game === 'bingo' && !b.called.includes(m.num) && m.num !== 'FREE') {
+                if(State.game === 'bingo' && m.num !== 'FREE') {
                     const numberToCall = isNaN(m.num) ? m.num : Number(m.num);
-                    valid = true; b.called.push(numberToCall); next = (s.currentTurn % maxRole) + 1;
-                    
-                    const size = State.config.size;
-                    for(let r=1; r<=5; r++) {
-                        let pBoard = b.boards[r];
-                        if(!pBoard) continue;
-                        let lines = 0;
-                        for(let i=0; i<size; i++) {
-                            let row=true, col=true;
-                            for(let j=0; j<size; j++) {
-                                if(!b.called.includes(pBoard[i*size+j])) row = false;
-                                if(!b.called.includes(pBoard[j*size+i])) col = false;
+                    const calledList = b.called || [];
+                    if(!calledList.includes(numberToCall)) {
+                        valid = true; calledList.push(numberToCall); b.called = calledList; next = (s.currentTurn % maxRole) + 1;
+                        
+                        const size = State.config.size || 5;
+                        if(!b.lines) b.lines = {};
+
+                        for(let r=1; r<=5; r++) {
+                            let pBoard = b.boards ? b.boards[r] : null;
+                            if(!pBoard) continue;
+                            let lines = 0;
+                            for(let i=0; i<size; i++) {
+                                let row=true, col=true;
+                                for(let j=0; j<size; j++) {
+                                    if(!b.called.includes(pBoard[i*size+j])) row = false;
+                                    if(!b.called.includes(pBoard[j*size+i])) col = false;
+                                }
+                                if(row) lines++; if(col) lines++;
                             }
-                            if(row) lines++; if(col) lines++;
+                            b.lines[r] = lines;
+                            const t = State.config.rule === 'full' ? size*2 : parseInt(State.config.rule || 3);
+                            if(lines >= t) won = r;
                         }
-                        b.lines[r] = lines;
-                        const t = State.config.rule === 'full' ? size*2 : parseInt(State.config.rule);
-                        if(lines >= t) won = r;
                     }
                 }
 
                 if(State.game === 'dots') {
-                    if(m.t === 'h' && b.hLines[m.i] === 0) { valid = true; b.hLines[m.i] = State.role; }
-                    if(m.t === 'v' && b.vLines[m.i] === 0) { valid = true; b.vLines[m.i] = State.role; }
+                    if(m.t === 'h' && b.hLines && b.hLines[m.i] === 0) { valid = true; b.hLines[m.i] = State.role; }
+                    if(m.t === 'v' && b.vLines && b.vLines[m.i] === 0) { valid = true; b.vLines[m.i] = State.role; }
                     if(valid) {
-                        let madeBox = false; const c = State.config.c, r = State.config.r;
+                        let madeBox = false; const c = State.config.c || 4, r = State.config.r || 4;
+                        if(!b.scores) b.scores = {};
                         for(let y=0; y<r; y++){
                             for(let x=0; x<c; x++){
                                 const idx = y*c + x;
