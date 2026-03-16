@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Arcade Hub - Ultimate Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* =========================================
+           NEON THEME & GLOBALS
+           ========================================= */
+        :root {
+            --bg-color: #050508;
+            --panel-bg: rgba(10, 15, 25, 0.85);
+            --text-main: #ffffff;
+            --text-muted: #8892b0;
+            --font-arcade: 'Orbitron', sans-serif;
+            --p1: #00f3ff; --p2: #ff00ea; --p3: #f1c40f; --p4: #2ecc71; --p5: #e67e22; --p0: #aaaaaa;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0; padding: 0; font-family: var(--font-arcade);
+            background: radial-gradient(circle at center, #111424 0%, var(--bg-color) 100%);
+            color: var(--text-main); height: 100vh;
+            display: flex; flex-direction: column; align-items: center; overflow: hidden;
+        }
+
+        .container {
+            background: var(--panel-bg); padding: 2rem; border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.05);
+            box-shadow: 0 0 30px rgba(0,0,0,0.8); backdrop-filter: blur(10px);
+            text-align: center; width: 95%; max-width: 700px; margin: auto;
+            max-height: 95vh; overflow-y: auto; position: relative;
+        }
+
+        h1 { font-size: 2.2rem; text-transform: uppercase; letter-spacing: 2px; margin-top: 0; text-shadow: 0 0 10px rgba(255,255,255,0.3); }
+        .subtitle { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 20px; }
+        
+        .screen { display: none; animation: fadeIn 0.4s ease-out forwards; }
+        .screen.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* Forms, Buttons, Inputs */
+        button, select, input {
+            background: rgba(0,0,0,0.5); color: var(--text-main);
+            border: 2px solid #333; padding: 12px; margin: 6px;
+            border-radius: 6px; font-size: 1rem; font-family: var(--font-arcade);
+            outline: none; transition: 0.2s; width: 90%; max-width: 300px;
+        }
+        button { cursor: pointer; text-transform: uppercase; letter-spacing: 1px; }
+        button:hover { border-color: var(--p1); box-shadow: 0 0 10px var(--p1); text-shadow: 0 0 5px var(--p1); }
+        input:focus, select:focus { border-color: var(--p2); box-shadow: 0 0 8px var(--p2); }
+
+        .form-group { text-align: left; margin: 10px auto; max-width: 300px; }
+        .form-group label { display: block; font-size: 0.8rem; color: var(--p3); margin-bottom: 3px; }
+
+        /* Game Layout */
+        #game-layout { display: flex; flex-direction: column; height: 100%; gap: 10px; }
+        @media (min-width: 800px) {
+            #game-layout { flex-direction: row; align-items: flex-start; }
+            #chat-container { width: 300px !important; height: 100% !important; margin-left: 20px; }
+        }
+
+        /* Board & Zoom/Pan */
+        .board-wrapper {
+            flex-grow: 1; overflow: auto; padding: 10px;
+            border: 1px solid rgba(255,255,255,0.1); border-radius: 10px;
+            background: rgba(0,0,0,0.3); max-height: 60vh; touch-action: pan-x pan-y;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .board-container { display: inline-flex; justify-content: center; position: relative; margin: auto; width: 100%; }
+        
+        /* Grid Cells */
+        .ttt-cell {
+            background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); 
+            border-radius: 8px; display: flex; justify-content: center; align-items: center;
+            font-size: 2rem; cursor: pointer; width: 60px; height: 60px; transition: 0.2s;
+        }
+        .bingo-cell {
+            background: rgba(255,255,255,0.03); border: 1px solid #444; border-radius: 4px;
+            display: flex; justify-content: center; align-items: center; cursor: pointer;
+            font-size: 0.8rem; width: 100%; aspect-ratio: 1; transition: 0.2s; padding: 2px; word-break: break-all;
+        }
+        .ttt-cell:hover, .bingo-cell:hover { background: rgba(255,255,255,0.1); }
+
+        /* Player Colors Dynamic Classes */
+        .color-1 { color: var(--p1); text-shadow: 0 0 8px var(--p1); border-color: var(--p1) !important; background: rgba(0, 243, 255, 0.1) !important; }
+        .color-2 { color: var(--p2); text-shadow: 0 0 8px var(--p2); border-color: var(--p2) !important; background: rgba(255, 0, 234, 0.1) !important; }
+        .color-3 { color: var(--p3); text-shadow: 0 0 8px var(--p3); border-color: var(--p3) !important; background: rgba(241, 196, 15, 0.1) !important; }
+        .color-4 { color: var(--p4); text-shadow: 0 0 8px var(--p4); border-color: var(--p4) !important; background: rgba(46, 204, 113, 0.1) !important; }
+        .color-5 { color: var(--p5); text-shadow: 0 0 8px var(--p5); border-color: var(--p5) !important; background: rgba(230, 126, 34, 0.1) !important; }
+        .color-0 { color: var(--p0); } /* Spectator */
+
+        /* Dots & Boxes */
+        #dots-board { position: relative; }
+        .dot { position: absolute; width: 8px; height: 8px; background: #fff; border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 5px #fff; }
+        .line-h { position: absolute; height: 20px; transform: translateY(-50%); cursor: pointer; z-index: 10; }
+        .line-v { position: absolute; width: 20px; transform: translateX(-50%); cursor: pointer; z-index: 10; }
+        .line-h::after, .line-v::after { content: ''; position: absolute; background: rgba(255,255,255,0.15); border-radius: 10px; }
+        .line-h::after { top: 8px; left: 8px; right: 8px; height: 4px; }
+        .line-v::after { left: 8px; top: 8px; bottom: 8px; width: 4px; }
+        .line-h:hover::after, .line-v:hover::after { background: rgba(255,255,255,0.5); }
+        .box { position: absolute; display: flex; justify-content: center; align-items: center; font-size: 1.2rem; font-weight: bold; animation: pop 0.3s; }
+        @keyframes pop { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+
+        /* UI Panels (Timer, Scores, Chat) */
+        .top-panel { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 0.9rem; }
+        .timer-box { font-size: 1.5rem; color: #ff4757; text-shadow: 0 0 10px #ff4757; font-weight: bold; }
+        
+        .score-panel { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 15px; font-size: 0.8rem; }
+        .player-badge { padding: 4px 8px; border-radius: 4px; background: rgba(0,0,0,0.5); border: 1px solid #444; }
+
+        /* Chat System */
+        #chat-container {
+            width: 100%; height: 200px; background: rgba(0,0,0,0.4); border: 1px solid #333; 
+            border-radius: 8px; display: flex; flex-direction: column; margin-top: 15px;
+        }
+        #chat-messages { flex-grow: 1; overflow-y: auto; padding: 10px; text-align: left; font-size: 0.8rem; font-family: sans-serif; display: flex; flex-direction: column; gap: 5px; }
+        .chat-msg { background: rgba(255,255,255,0.05); padding: 5px 8px; border-radius: 5px; word-wrap: break-word; }
+        #chat-input-area { display: flex; padding: 5px; background: rgba(0,0,0,0.5); }
+        #chat-input { flex-grow: 1; margin: 0; padding: 8px; font-size: 0.8rem; }
+        #chat-send { width: auto; margin: 0 0 0 5px; padding: 8px 12px; font-size: 0.8rem; }
+
+        /* Confetti Overlay */
+        #confetti { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9999; display: none; }
+    </style>
+</head>
+<body>
+
+    <canvas id="confetti"></canvas>
+
+    <div class="container" id="main-container">
+        
+        <div id="auth-screen" class="screen active">
+            <h1>Neon Arcade</h1>
+            <p class="subtitle">Identify Yourself</p>
+            <input type="text" id="player-name" placeholder="ENTER YOUR ALIAS" maxlength="12" style="text-align:center; font-size:1.2rem;">
+            <button onclick="App.registerName()" style="border-color:var(--p1);">Enter Hub</button>
+            <p id="reconnect-msg" style="color:var(--p3); font-size:0.8rem; cursor:pointer; display:none;" onclick="Lobby.reconnect()">Rejoin Previous Match?</p>
+        </div>
+
+        <div id="home-screen" class="screen">
+            <h1>Arcade Hub</h1>
+            <p class="subtitle">Welcome, <span id="display-name" style="color:var(--p1)"></span></p>
+            <button onclick="App.selectGame('ttt')">Tic Tac Toe</button>
+            <button onclick="App.selectGame('bingo')">Bingo Words</button>
+            <button onclick="App.selectGame('dots')">Dots & Boxes</button>
+        </div>
+
+        <div id="mode-screen" class="screen">
+            <h1>Connection</h1>
+            <button onclick="App.goToSettings()" style="border-color:var(--p1);">Host New Room</button>
+            <div style="margin: 20px 0; border-top: 1px solid #333; padding-top:20px;">
+                <input type="text" id="join-code" placeholder="ENTER 6-DIGIT CODE" maxlength="6" style="text-transform:uppercase; text-align:center;">
+                <button onclick="Lobby.joinRoom()" style="border-color:var(--p2);">Join Room</button>
+                <p id="join-error" style="color:#ff4757; font-size:0.8rem;"></p>
+            </div>
+            <button onclick="App.showScreen('home-screen')" style="border-color:#555;">Back</button>
+        </div>
+
+        <div id="settings-screen" class="screen">
+            <h2 id="settings-title">Configure Protocol</h2>
+            
+            <div id="set-ttt" style="display:none;">
+                <div class="form-group">
+                    <label>Grid Size</label>
+                    <select id="ttt-size">
+                        <option value="3">3x3 (Standard)</option>
+                        <option value="4">4x4 (Connect 4)</option>
+                        <option value="5">5x5 (Connect 4)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="set-bingo" style="display:none;">
+                <div class="form-group">
+                    <label>Word Preset Options</label>
+                    <select id="bingo-preset" onchange="document.getElementById('bingo-word').value = this.value">
+                        <option value="BINGO">BINGO (5x5 Grid)</option>
+                        <option value="BRINJAL">BRINJAL (7x7 Grid)</option>
+                        <option value="CAULIFLOWER">CAULIFLOWER (11x11 Grid)</option>
+                        <option value="HIPPOPOTAMUS">HIPPOPOTAMUS (12x12 Grid)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Or Type Custom Word</label>
+                    <input type="text" id="bingo-word" value="BINGO" placeholder="e.g. CAULIFLOWER" style="text-transform:uppercase;">
+                </div>
+                <div class="form-group">
+                    <label>Win Condition</label>
+                    <select id="bingo-rule">
+                        <option value="1">Fast (1 Line)</option>
+                        <option value="3">Classic (3 Lines)</option>
+                        <option value="full">Full House</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="set-dots" style="display:none;">
+                <div class="form-group">
+                    <label>Grid Columns (3-10)</label>
+                    <input type="number" id="dots-cols" value="4" min="3" max="10">
+                </div>
+                <div class="form-group">
+                    <label>Grid Rows (3-10)</label>
+                    <input type="number" id="dots-rows" value="4" min="3" max="10">
+                </div>
+            </div>
+
+            <button onclick="Lobby.createRoom()" style="border-color:var(--p1);">Start Server</button>
+            <button onclick="App.showScreen('mode-screen')" style="border-color:#555;">Back</button>
+        </div>
+
+        <div id="lobby-screen" class="screen">
+            <h1>Waiting Area</h1>
+            <p>Share Code: <strong id="display-code" style="color:var(--p3); font-size:2rem; letter-spacing:4px; display:block; margin:10px 0;"></strong></p>
+            <div id="lobby-players" class="score-panel" style="margin-bottom:20px;"></div>
+            <button id="start-game-btn" onclick="Lobby.startGame()" style="display:none; border-color:var(--p1);">Launch Game</button>
+            <button onclick="App.quit()" style="border-color:#ff4757;">Leave</button>
+        </div>
+
+        <div id="game-screen" class="screen" style="width:100%; max-width:1000px; padding:0;">
+            <div id="game-layout">
+                
+                <div style="flex-grow: 1; display:flex; flex-direction:column; padding:10px;">
+                    <div class="top-panel">
+                        <div id="game-status" style="font-weight:bold; font-size:1.1rem;"></div>
+                        <div id="timer-display" class="timer-box">30</div>
+                    </div>
+                    
+                    <div id="rule-display" style="font-size:0.7rem; color:var(--p3); margin-bottom:10px;"></div>
+                    
+                    <div class="board-wrapper">
+                        <div class="board-container" id="board-container"></div>
+                    </div>
+                    
+                    <div id="score-board" class="score-panel"></div>
+                    
+                    <div style="margin-top:10px; display:flex; justify-content:center; gap:10px;">
+                        <button onclick="Lobby.rematch()" id="restart-btn" style="display: none; border-color:var(--p3); width:auto; font-size:0.8rem;">Rematch</button>
+                        <button onclick="App.quit()" style="border-color:#ff4757; width:auto; font-size:0.8rem;">Disconnect</button>
+                    </div>
+                </div>
+
+                <div id="chat-container">
+                    <div style="background:rgba(0,0,0,0.6); padding:5px; font-size:0.8rem; color:var(--p1); font-weight:bold;">Global Comm</div>
+                    <div id="chat-messages"></div>
+                    <div id="chat-input-area">
+                        <input type="text" id="chat-input" placeholder="Type..." onkeypress="if(event.key==='Enter') Chat.send()">
+                        <button id="chat-send" onclick="Chat.send()" style="border-color:var(--p1);">&gt;</button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-analytics.js";
+        import { getDatabase, ref, set, get, onValue, update, push, child, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js";
+
+        window.State = { 
+            name: "Player", game: null, roomId: null, playerId: null, role: null, 
+            playersData: {}, config: {}, gs: null, unsub: null, chatUnsub: null, timerInterval: null
+        };
+
+        // USER PROVIDED CONFIGURATION
+        const firebaseConfig = {
+            apiKey: "AIzaSyDVzf9I6cZHYTIOuf8PoBvzbAkItM3GIwI",
+            authDomain: "games-d8e31.firebaseapp.com",
+            databaseURL: "https://games-d8e31-default-rtdb.asia-southeast1.firebasedatabase.app",
+            projectId: "games-d8e31",
+            storageBucket: "games-d8e31.firebasestorage.app",
+            messagingSenderId: "1005636565955",
+            appId: "1:1005636565955:web:4700e58894d45470addb76",
+            measurementId: "G-59ZZ7PVND8"
+        };
+        
+        const app = initializeApp(firebaseConfig);
+        const analytics = getAnalytics(app); // Analytics initialized
+        const db = getDatabase(app);
+
+        // AUDIO
+        const AudioSys = {
+            ctx: null,
+            init() { if(!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+            play(type) {
+                if(!this.ctx) return;
+                const osc = this.ctx.createOscillator(); const gain = this.ctx.createGain();
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                const now = this.ctx.currentTime;
+                if(type === 'click') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(600, now); osc.frequency.exponentialRampToValueAtTime(300, now + 0.1);
+                    gain.gain.setValueAtTime(0.1, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now); osc.stop(now + 0.1);
+                } else if(type === 'win') {
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(400, now); osc.frequency.setValueAtTime(600, now + 0.1); osc.frequency.setValueAtTime(800, now + 0.2);
+                    gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.5);
+                    osc.start(now); osc.stop(now + 0.5);
+                }
+            }
+        };
+
+        // UI CORE
+        window.App = {
+            init() {
+                const saved = localStorage.getItem('arcade_session');
+                if(saved) {
+                    try {
+                        const data = JSON.parse(saved);
+                        if(data.roomId && data.name) { document.getElementById('reconnect-msg').style.display = 'block'; State.name = data.name; }
+                    } catch(e) {}
+                }
+            },
+            showScreen(id) { document.querySelectorAll('.screen').forEach(s => s.classList.remove('active')); document.getElementById(id).classList.add('active'); },
+            registerName() {
+                const n = document.getElementById('player-name').value.trim() || "Guest_" + Math.floor(Math.random()*1000);
+                State.name = n.substring(0, 12); document.getElementById('display-name').innerText = State.name;
+                AudioSys.init(); this.showScreen('home-screen');
+            },
+            selectGame(g) { State.game = g; this.showScreen('mode-screen'); },
+            goToSettings() {
+                document.getElementById('set-ttt').style.display = State.game === 'ttt' ? 'block' : 'none';
+                document.getElementById('set-bingo').style.display = State.game === 'bingo' ? 'block' : 'none';
+                document.getElementById('set-dots').style.display = State.game === 'dots' ? 'block' : 'none';
+                document.getElementById('settings-title').innerText = State.game.toUpperCase() + " CONFIG";
+                this.showScreen('settings-screen');
+            },
+            quit() {
+                if(State.unsub) State.unsub(); if(State.chatUnsub) State.chatUnsub();
+                clearInterval(State.timerInterval); localStorage.removeItem('arcade_session'); window.location.reload();
+            },
+            triggerConfetti() {
+                const cvs = document.getElementById('confetti'); cvs.style.display = 'block';
+                const ctx = cvs.getContext('2d'); cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+                let particles = [];
+                for(let i=0; i<100; i++) particles.push({ x: Math.random()*cvs.width, y: Math.random()*cvs.height-cvs.height, w: Math.random()*10+5, h: Math.random()*10+5, d: Math.random()*5+2, c: `hsl(${Math.random()*360}, 100%, 50%)` });
+                let frame = 0;
+                function draw() {
+                    ctx.clearRect(0, 0, cvs.width, cvs.height);
+                    particles.forEach(p => { p.y += p.d; p.x += Math.sin(p.y/20)*2; ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.w, p.h); if(p.y > cvs.height) p.y = -10; });
+                    frame = requestAnimationFrame(draw);
+                }
+                draw(); setTimeout(() => { cancelAnimationFrame(frame); cvs.style.display = 'none'; }, 4000);
+            }
+        };
+
+        // LOBBY
+        window.Lobby = {
+            saveSession() { localStorage.setItem('arcade_session', JSON.stringify({ roomId: State.roomId, name: State.name, playerId: State.playerId })); },
+            async reconnect() {
+                const saved = JSON.parse(localStorage.getItem('arcade_session'));
+                document.getElementById('join-code').value = saved.roomId; State.name = saved.name; State.playerId = saved.playerId;
+                await this.joinRoom(true);
+            },
+            generateCode() { return Math.random().toString(36).substring(2, 8).toUpperCase(); },
+            
+            async createRoom() {
+                const code = this.generateCode(); State.roomId = code; State.playerId = 1; State.role = 1;
+                
+                if(State.game === 'ttt') { State.config = { size: parseInt(document.getElementById('ttt-size').value) }; }
+                if(State.game === 'bingo') { 
+                    let w = document.getElementById('bingo-word').value.toUpperCase().replace(/[^A-Z]/g, '');
+                    if(w.length < 3) w = "BIN"; if(w.length > 15) w = w.substring(0,15);
+                    State.config = { word: w, size: w.length, rule: document.getElementById('bingo-rule').value };
+                }
+                if(State.game === 'dots') { State.config = { c: parseInt(document.getElementById('dots-cols').value), r: parseInt(document.getElementById('dots-rows').value) }; }
+
+                const payload = {
+                    gameType: State.game, config: State.config, status: 'lobby',
+                    players: { 1: { name: State.name, role: 1 } },
+                    boardState: Engine.getInitial(), turnStartTime: serverTimestamp()
+                };
+
+                await set(ref(db, 'rooms/' + code), payload);
+                document.getElementById('display-code').innerText = code; document.getElementById('start-game-btn').style.display = 'inline-block';
+                this.saveSession(); Chat.init(); this.listen(); App.showScreen('lobby-screen');
+            },
+
+            async joinRoom(isReconnect = false) {
+                const code = document.getElementById('join-code').value.toUpperCase();
+                const roomRef = ref(db, 'rooms/' + code); const snap = await get(roomRef);
+                
+                if(!snap.exists()) return document.getElementById('join-error').innerText = "Invalid Room Code";
+                const data = snap.val(); State.roomId = code; State.game = data.gameType; State.config = data.config;
+                let pList = data.players || {};
+                
+                if(!isReconnect) {
+                    const keys = Object.keys(pList); const isSpectator = keys.length >= 5;
+                    const newId = keys.length > 0 ? Math.max(...keys.map(Number)) + 1 : 1;
+                    State.playerId = newId; State.role = isSpectator ? 0 : Object.values(pList).filter(p=>p.role>0).length + 1;
+                    await update(child(roomRef, `players/${newId}`), { name: State.name, role: State.role });
+                } else { State.role = pList[State.playerId] ? pList[State.playerId].role : 0; }
+
+                document.getElementById('display-code').innerText = code;
+                this.saveSession(); Chat.init(); this.listen(); App.showScreen('lobby-screen');
+            },
+
+            listen() {
+                if(State.unsub) State.unsub();
+                State.unsub = onValue(ref(db, 'rooms/' + State.roomId), (snap) => {
+                    if(!snap.exists()) return App.quit();
+                    State.gs = snap.val(); State.playersData = State.gs.players || {};
+                    
+                    if(State.gs.status === 'lobby') {
+                        let h = ''; Object.values(State.playersData).forEach(p => {
+                            const cls = p.role > 0 ? `color-${p.role}` : 'color-0';
+                            h += `<div class="player-badge ${cls}">${p.name} ${p.role===0?'(Spec)':''}</div>`;
+                        });
+                        document.getElementById('lobby-players').innerHTML = h;
+                    } else {
+                        App.showScreen('game-screen'); Engine.render(); Timer.sync(State.gs.turnStartTime);
+                    }
+                });
+            },
+            async startGame() { await update(ref(db, 'rooms/' + State.roomId), { status: 'playing', currentTurn: 1, turnStartTime: serverTimestamp() }); },
+            async rematch() { await update(ref(db, 'rooms/' + State.roomId), { status: 'playing', currentTurn: 1, boardState: Engine.getInitial(), turnStartTime: serverTimestamp() }); }
+        };
+
+        window.Timer = {
+            sync(serverTime) {
+                clearInterval(State.timerInterval);
+                if(State.gs.status !== 'playing') { document.getElementById('timer-display').innerText = "--"; return; }
+                const updateUI = () => {
+                    const elapsed = Math.floor((Date.now() - serverTime) / 1000); let left = Math.max(0, 30 - elapsed);
+                    document.getElementById('timer-display').innerText = left;
+                    if(left === 0 && State.playerId === 1) Engine.forceNextTurn();
+                };
+                updateUI(); State.timerInterval = setInterval(updateUI, 1000);
+            }
+        };
+
+        window.Chat = {
+            init() {
+                if(State.chatUnsub) State.chatUnsub();
+                State.chatUnsub = onValue(ref(db, `rooms/${State.roomId}/chat`), (snap) => {
+                    const msgs = snap.val() || {}; let html = '';
+                    Object.values(msgs).forEach(m => {
+                        const c = m.role > 0 ? `var(--p${m.role})` : `var(--p0)`;
+                        html += `<div class="chat-msg"><span style="color:${c}; font-weight:bold;">${m.name}:</span> ${m.msg}</div>`;
+                    });
+                    const box = document.getElementById('chat-messages');
+                    box.innerHTML = html; box.scrollTop = box.scrollHeight;
+                });
+            },
+            async send() {
+                const inp = document.getElementById('chat-input'); const txt = inp.value.trim(); if(!txt) return; inp.value = '';
+                await push(ref(db, `rooms/${State.roomId}/chat`), { name: State.name, role: State.role, msg: txt });
+            }
+        };
+
+        // ENGINE
+        window.Engine = {
+            getInitial() {
+                if(State.game === 'ttt') return { board: Array(State.config.size * State.config.size).fill(0), winner: null };
+                
+                if(State.game === 'bingo') {
+                    const size = State.config.size; const total = size * size;
+                    let boards = {};
+                    for(let r=1; r<=5; r++) {
+                        let nums = Array.from({length: total}, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+                        if(total % 2 !== 0) nums[Math.floor(total/2)] = 'FREE';
+                        boards[r] = nums;
+                    }
+                    return { boards: boards, called: ['FREE'], lines: {}, winner: null };
+                }
+
+                if(State.game === 'dots') {
+                    const c = State.config.c, r = State.config.r;
+                    return { hLines: Array((r+1)*c).fill(0), vLines: Array(r*(c+1)).fill(0), boxes: Array(r*c).fill(0), scores: {}, winner: null };
+                }
+            },
+            
+            render() {
+                const s = State.gs; const b = s.boardState;
+                let statTxt = '';
+                if(s.status === 'finished') {
+                    statTxt = b.winner === 'draw' ? "IT'S A DRAW!" : `<span class="color-${b.winner}">PLAYER ${b.winner} WINS!</span>`;
+                    if(b.winner == State.role && !this.winFired) { AudioSys.play('win'); App.triggerConfetti(); this.winFired = true; }
+                } else {
+                    this.winFired = false;
+                    const turnName = Object.values(State.playersData).find(p=>p.role === s.currentTurn)?.name || "P"+s.currentTurn;
+                    statTxt = s.currentTurn === State.role ? `<span class="color-${State.role}">YOUR TURN!</span>` : `Waiting for <span class="color-${s.currentTurn}">${turnName}</span>`;
+                }
+                document.getElementById('game-status').innerHTML = statTxt;
+                document.getElementById('restart-btn').style.display = (s.status === 'finished' && State.playerId === 1) ? 'inline-block' : 'none';
+
+                let html = ''; let sb = '';
+                const pKeys = Object.values(State.playersData).filter(p=>p.role>0);
+                
+                if(State.game === 'ttt') {
+                    const size = State.config.size;
+                    html += `<div style="display:grid; grid-template-columns:repeat(${size}, 60px); gap:5px;">`;
+                    for(let i=0; i<b.board.length; i++) {
+                        const val = b.board[i]; const cls = val ? `color-${val}` : '';
+                        html += `<div class="ttt-cell ${cls}" onclick="Engine.attemptMove({i:${i}})">${val ? '✕' : ''}</div>`;
+                    }
+                    html += `</div>`;
+                }
+                
+                if(State.game === 'bingo') {
+                    const size = State.config.size; const wordStr = State.config.word;
+                    html += `<div style="display:grid; grid-template-columns:repeat(${size}, minmax(15px, 1fr)); gap:2px; width:100%; max-width:500px; margin:auto;">`;
+                    
+                    for(let i=0; i<size; i++) html += `<div style="font-weight:bold; color:var(--text-muted); font-size:1rem;">${wordStr[i]}</div>`;
+                    
+                    const myBoard = (b.boards && b.boards[State.role]) ? b.boards[State.role] : b.boards[1];
+                    for(let i=0; i<size*size; i++) {
+                        const num = myBoard[i]; 
+                        const isMarked = b.called && b.called.includes(num); 
+                        const cls = isMarked ? `color-${State.role}` : '';
+                        const text = isMarked ? (num === 'FREE' ? '★' : '✕') : num;
+                        html += `<div class="bingo-cell ${cls}" onclick="Engine.attemptMove({num:'${num}'})">${text}</div>`;
+                    }
+                    html += `</div>`;
+                    pKeys.forEach(p => sb += `<div class="player-badge color-${p.role}">${p.name} Lines: ${b.lines[p.role] || 0}</div>`);
+                }
+
+                if(State.game === 'dots') {
+                    const c = State.config.c, r = State.config.r, gap = 60;
+                    html += `<div id="dots-board" style="width:${c*gap}px; height:${r*gap}px;">`;
+                    for(let y=0; y<r; y++) {
+                        for(let x=0; x<c; x++) {
+                            const owner = b.boxes[y*c + x];
+                            if(owner) html += `<div class="box color-${owner}" style="left:${x*gap}px; top:${y*gap}px; width:${gap}px; height:${gap}px;">P${owner}</div>`;
+                        }
+                    }
+                    for(let y=0; y<=r; y++) {
+                        for(let x=0; x<=c; x++) {
+                            html += `<div class="dot" style="left:${x*gap}px; top:${y*gap}px;"></div>`;
+                            if(x<c && y<r+1) {
+                                const i = y*c+x; const cls = b.hLines[i] ? `color-${b.hLines[i]}` : '';
+                                html += `<div class="line-h ${cls}" style="left:${x*gap+gap/2}px; top:${y*gap}px; width:${gap-10}px;" onclick="Engine.attemptMove({t:'h', i:${i}})"></div>`;
+                            }
+                            if(y<r && x<c+1) {
+                                const i = y*(c+1)+x; const cls = b.vLines[i] ? `color-${b.vLines[i]}` : '';
+                                html += `<div class="line-v ${cls}" style="left:${x*gap}px; top:${y*gap+gap/2}px; height:${gap-10}px;" onclick="Engine.attemptMove({t:'v', i:${i}})"></div>`;
+                            }
+                        }
+                    }
+                    html += `</div>`;
+                    pKeys.forEach(p => sb += `<div class="player-badge color-${p.role}">${p.name}: ${b.scores[p.role] || 0}</div>`);
+                }
+
+                document.getElementById('board-container').innerHTML = html; document.getElementById('score-board').innerHTML = sb;
+            },
+
+            async attemptMove(m) {
+                const s = State.gs; const b = s.boardState;
+                if(s.status !== 'playing' || s.currentTurn !== State.role) return;
+                
+                let next = s.currentTurn; let maxRole = Object.values(State.playersData).filter(p=>p.role>0).length;
+                let won = null; let valid = false;
+
+                if(State.game === 'ttt' && b.board[m.i] === 0) {
+                    valid = true; b.board[m.i] = State.role; next = (s.currentTurn % maxRole) + 1;
+                    const size = State.config.size; const req = size > 3 ? 4 : 3;
+                    const getA = (x,y) => (x>=0 && x<size && y>=0 && y<size) ? b.board[y*size+x] : 0;
+                    for(let y=0; y<size; y++){
+                        for(let x=0; x<size; x++){
+                            const p = getA(x,y); if(!p) continue;
+                            if(getA(x+1,y)==p && getA(x+2,y)==p && (req==3 || getA(x+3,y)==p)) won = p;
+                            if(getA(x,y+1)==p && getA(x,y+2)==p && (req==3 || getA(x,y+3)==p)) won = p;
+                            if(getA(x+1,y+1)==p && getA(x+2,y+2)==p && (req==3 || getA(x+3,y+3)==p)) won = p;
+                            if(getA(x+1,y-1)==p && getA(x+2,y-2)==p && (req==3 || getA(x+3,y-3)==p)) won = p;
+                        }
+                    }
+                    if(!won && !b.board.includes(0)) won = 'draw';
+                }
+
+                if(State.game === 'bingo' && !b.called.includes(m.num) && m.num !== 'FREE') {
+                    const numberToCall = isNaN(m.num) ? m.num : Number(m.num);
+                    valid = true; b.called.push(numberToCall); next = (s.currentTurn % maxRole) + 1;
+                    
+                    const size = State.config.size;
+                    for(let r=1; r<=5; r++) {
+                        let pBoard = b.boards[r];
+                        if(!pBoard) continue;
+                        let lines = 0;
+                        for(let i=0; i<size; i++) {
+                            let row=true, col=true;
+                            for(let j=0; j<size; j++) {
+                                if(!b.called.includes(pBoard[i*size+j])) row = false;
+                                if(!b.called.includes(pBoard[j*size+i])) col = false;
+                            }
+                            if(row) lines++; if(col) lines++;
+                        }
+                        b.lines[r] = lines;
+                        const t = State.config.rule === 'full' ? size*2 : parseInt(State.config.rule);
+                        if(lines >= t) won = r;
+                    }
+                }
+
+                if(State.game === 'dots') {
+                    if(m.t === 'h' && b.hLines[m.i] === 0) { valid = true; b.hLines[m.i] = State.role; }
+                    if(m.t === 'v' && b.vLines[m.i] === 0) { valid = true; b.vLines[m.i] = State.role; }
+                    if(valid) {
+                        let madeBox = false; const c = State.config.c, r = State.config.r;
+                        for(let y=0; y<r; y++){
+                            for(let x=0; x<c; x++){
+                                const idx = y*c + x;
+                                if(b.boxes[idx] === 0 && b.hLines[y*c+x] && b.hLines[(y+1)*c+x] && b.vLines[y*(c+1)+x] && b.vLines[y*(c+1)+x+1]) {
+                                    b.boxes[idx] = State.role; b.scores[State.role] = (b.scores[State.role]||0) + 1; madeBox = true;
+                                }
+                            }
+                        }
+                        if(!madeBox) next = (s.currentTurn % maxRole) + 1;
+                        if(!b.boxes.includes(0)) {
+                            let max=0; won='draw';
+                            for(let p=1; p<=maxRole; p++) {
+                                if((b.scores[p]||0) > max) { max = b.scores[p]; won = p; }
+                                else if((b.scores[p]||0) === max) won = 'draw';
+                            }
+                        }
+                    }
+                }
+
+                if(valid) {
+                    AudioSys.play('click');
+                    await update(ref(db, 'rooms/' + State.roomId), { boardState: b, currentTurn: next, status: won ? 'finished' : 'playing', turnStartTime: serverTimestamp() });
+                }
+            },
+
+            async forceNextTurn() {
+                const s = State.gs; let maxRole = Object.values(State.playersData).filter(p=>p.role>0).length;
+                let next = (s.currentTurn % maxRole) + 1;
+                await update(ref(db, 'rooms/' + State.roomId), { currentTurn: next, turnStartTime: serverTimestamp() });
+            }
+        };
+
+        window.onload = () => App.init();
+    </script>
+</body>
+</html>
